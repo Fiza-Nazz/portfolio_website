@@ -46,7 +46,7 @@ export default function ChatBot() {
             });
 
             if (!response.ok) {
-                let errorData = {};
+                let errorData: { error?: string; message?: string } = {};
                 try {
                     // Try to parse the response body
                     const responseText = await response.text();
@@ -80,7 +80,7 @@ export default function ChatBot() {
                 console.error("API Error Data:", errorData);
 
                 if (response.status === 429 || response.status === 402) {
-                    throw new Error("Daily free limit reached. Please try again later or upgrade.");
+                    throw new Error("I'm currently overloaded with requests. Please give me a moment and try again.");
                 } else if (response.status === 500) {
                     // Handle specific server errors
                     if (errorData.error && typeof errorData.error === 'string' && errorData.error.includes('API key')) {
@@ -99,54 +99,31 @@ export default function ChatBot() {
                 throw new Error(`Failed to get response: ${response.status} ${response.statusText}`);
             }
 
-            const reader = response.body?.getReader();
-            const decoder = new TextDecoder();
+            const responseText = await response.text();
+            let data;
 
-            if (!reader) throw new Error('No reader available');
-
-            // Add a placeholder for assistant's message
-            setMessages(prev => [...prev, { role: 'assistant', content: '' }]);
-
-            let assistantMessage = '';
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-
-                const chunk = decoder.decode(value);
-                assistantMessage += chunk;
-
-                setMessages(prev => {
-                    const newMessages = [...prev];
-                    const lastIndex = newMessages.length - 1;
-                    if (newMessages[lastIndex].role === 'assistant') {
-                        newMessages[lastIndex].content = assistantMessage;
-                    }
-                    return newMessages;
-                });
+            try {
+                data = JSON.parse(responseText);
+            } catch (e) {
+                console.error("Failed to parse JSON response:", responseText);
+                throw new Error(`Server Error (${response.status}): The server returned an invalid response.`);
             }
+
+            if (!response.ok) {
+                throw new Error(data.error || `API Error: ${response.status} ${response.statusText}`);
+            }
+
+            const assistantMessage = data.content || '';
+            setMessages(prev => [...prev, { role: 'assistant', content: assistantMessage }]);
+
         } catch (error: any) {
             console.error("Chat Error:", error);
             let errorMessage = 'Sorry, I encountered an error. Please try again later.';
 
             if (error instanceof Error) {
-                errorMessage = `Error: ${error.message}`;
-
-                // Provide more specific error messages to the user
-                if (error.message.includes('API key')) {
-                    errorMessage = "AI service is currently unavailable due to configuration issues. Please contact the site administrator.";
-                } else if (error.message.includes('limit')) {
-                    errorMessage = "Daily usage limit reached. Please try again tomorrow or contact the site administrator.";
-                } else if (error.message.includes('service')) {
-                    errorMessage = "AI service is temporarily unavailable. Please try again later.";
-                } else if (error.message.includes('access denied')) {
-                    errorMessage = "AI service access is currently restricted. Please contact the site administrator.";
-                } else if (error.message.includes('unauthorized')) {
-                    errorMessage = "AI service is currently unavailable. Please contact the site administrator.";
-                }
+                errorMessage = error.message;
             } else if (typeof error === 'string') {
-                // Handle string errors
-                errorMessage = `Error: ${error}`;
+                errorMessage = error;
             }
 
             setMessages(prev => [...prev, { role: 'assistant', content: errorMessage }]);

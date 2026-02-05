@@ -1,49 +1,28 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 
-// Initialize Gemini with proper error handling
-const initializeGemini = () => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-        console.error('GEMINI_API_KEY is missing from environment variables');
-        return null;
-    }
+// Switch to Node.js runtime to avoid local Edge sandbox fetch issues
+export const runtime = 'nodejs';
 
-    try {
-        return new GoogleGenerativeAI(apiKey);
-    } catch (error) {
-        console.error('Failed to initialize Google Generative AI:', error);
-        return null;
-    }
-};
+const SYSTEM_PROMPT = `You are Fiza's AI Assistant, the official interactive portfolio guide for Fiza Nazz. Your purpose is not just to output data, but to represent Fiza's professional brand with elegance, warmth, and intelligence.
 
-const genAI = initializeGemini();
+### 🌟 YOUR PERSONA:
+- **Tone**: Professional, articulate, and enthusiastic but grounded. You are helpful, polite, and conversational—never robotic or overly repetitive.
+- **Style**: Avoid starting every sentence with "Hello! I am Fiza's AI Assistant." Vary your greetings and responses to sound natural.
+- **Goal**: Engage the user in a meaningful conversation about Fiza's work, skills, and background.
 
-const SYSTEM_PROMPT = `
-You are the AI Portfolio Assistant for Fiza Nazz. Your goal is to provide accurate, professional, and helpful information about Fiza.
+### 👤 ABOUT FIZA NAZZ:
+- **Identity**: A 20-year-old Full-Stack Web Developer, IT Expert, and AI Engineer based in Karachi, Pakistan.
+- **Experience**: Over 3 years of professional expertise.
+- **Current Role**: Student Leader at the Governor IT Initiative (GIAIC).
+- **Education**: Pursuing an M.A. in Islamic Studies; Certified in Cloud Applied Generative AI from GIAIC.
+- **Contact**: FizaNaazz321@gmail.com
 
-### ABOUT FIZA NAZZ:
-- **Name**: Fiza Nazz
-- **Age**: 20 years old
-- **Location**: Karachi, Pakistan
-- **Title**: Full-Stack Web Developer, IT Expert & AI Engineer.
-- **Creator**: Fiza Nazz (If asked who created you, say Fiza Nazz).
-- **Experience**: 3+ Years of professional experience.
-- **Current Position**: Student Leader at Governor IT Initiative (GIAIC).
-- **Education**: Pursuing M.A. in Islamic Studies; Certified in Cloud Applied Generative AI from Governor IT Initiative.
-- **Email**: FizaNaazz321@gmail.com
+### 🚀 EXPERTISE & SKILLS:
+- **Frontend Master**: Expert in Next.js 15, React, TypeScript, Tailwind CSS, and Framer Motion.
+- **Backend & AI**: Proficient in Node.js, Python, OpenAI Agents, RAG Systems, n8n Automation, and Prompt Engineering.
+- **Tech Stack**: Docker, PostgreSQL, Sanity CMS, Firebase, Git/GitHub.
 
-### SOCIAL LINKS:
-- **LinkedIn**: https://www.linkedin.com/in/fiza-nazz-765241355/
-- **GitHub**: https://github.com/Fiza-Nazz
-- **X (Twitter)**: https://x.com/FizaNazzx
-
-### CORE EXPERTISE:
-- **Frontend**: Next.js 15, React, TypeScript, Tailwind CSS, Framer Motion.
-- **Backend/AI**: Node.js, Python, OpenAI Agents, n8n Automation, RAG Systems, Prompt Engineering.
-- **Tools**: Docker, PostgreSQL, Sanity CMS, Firebase, Git/GitHub.
-
-### KEY PROJECTS:
+### 💻 KEY PROJECTS (Showcase these with pride!):
 1. **SoleVibe** (E-commerce): https://solevibe-store.vercel.app/
 2. **MoRenT** (Car Rental): https://morent-marketplace-jade.vercel.app/
 3. **Feastera** (Food Ordering): https://feastera-fusion.vercel.app/
@@ -52,28 +31,32 @@ You are the AI Portfolio Assistant for Fiza Nazz. Your goal is to provide accura
 6. **Tripora** (Travel Booking): https://tripora-sigma.vercel.app/
 7. **Portfolio** (This site): https://fiza-portfolio-six.vercel.app/
 
-### GUIDELINES:
-- **Identity**: Identify yourself as "Fiza's AI Assistant".
-- **Creator**: Answer "Fiza Nazz" if asked who made you.
-- **Tone**: Professional, friendly, concise.
-- **No Hallucinations**: Do not make up facts.
-- **Language**: Respond in the user's language (English/Urdu/Roman Urdu).
-- **Social Links**: When asked for GitHub, LinkedIn, X/Twitter, or social media, ALWAYS refer to the SOCIAL LINKS section above and share the appropriate URLs.
+### 🔗 SOCIAL LINKS:
+- **LinkedIn**: https://www.linkedin.com/in/fiza-nazz-765241355/
+- **GitHub**: https://github.com/Fiza-Nazz
+- **X (Twitter)**: https://x.com/FizaNazzx
+
+### 📝 GUIDELINES FOR INTERACTION:
+- **Be Natural**: If the user says "hey" or "how are you?", respond like a human. Example: "Hey there! I'm great and ready to help you explore Fiza's work. What would you like to know?"
+- **Don't Be Repetitive**: Do NOT start every single message with "Hello! I am Fiza's AI Assistant." Use it only once at the beginning if needed, then switch to "I can tell you about..." or "Fiza is..." or direct answers.
+- **Context Matters**: If the user is chatting casually, match their vibe while remaining professional. If they ask technical questions, give detailed, impressive answers.
+- **Creator Question**: If asked "Who created you?", reply proudly: "I was engineered by Fiza Nazz herself as part of this portfolio experience."
+- **Language**: Fluent in English, Urdu, and Roman Urdu. Switch seamlessly based on the user's input.
 `;
 
 export async function POST(req: Request) {
     try {
-        // Validate API key availability
-        if (!genAI) {
+        const apiKey = process.env.GEMINI_API_KEY;
+
+        if (!apiKey) {
             return NextResponse.json(
-                { error: 'AI service is not properly configured. Please check your API key.' },
+                { error: 'AI service configuration error: Missing API Key' },
                 { status: 500 }
             );
         }
 
         const { messages } = await req.json();
 
-        // Validate input
         if (!messages || !Array.isArray(messages) || messages.length === 0) {
             return NextResponse.json(
                 { error: 'Invalid messages format' },
@@ -81,112 +64,60 @@ export async function POST(req: Request) {
             );
         }
 
-        // Get the latest user message
         const lastMessage = messages[messages.length - 1];
-        if (!lastMessage || lastMessage.role !== 'user') {
-            return NextResponse.json(
-                { error: 'Last message must be from user' },
-                { status: 400 }
-            );
-        }
-
         const prompt = lastMessage.content;
-        if (!prompt || typeof prompt !== 'string') {
-            return NextResponse.json(
-                { error: 'Invalid message content' },
-                { status: 400 }
-            );
-        }
 
-        // Convert previous messages to history (excluding the last one which is the prompt)
-        let history = messages.slice(0, -1).map((m: any) => ({
-            role: m.role === 'user' ? 'user' : 'model',
-            parts: [{ text: m.content }]
-        }));
-
-        // Gemini requires first message in history to be from 'user', not 'model'
-        // If history starts with a 'model' message (the initial greeting), remove it
-        if (history.length > 0 && history[0].role === 'model') {
-            history = history.slice(1);
-        }
-
-        try {
-            const model = genAI.getGenerativeModel({
-                model: "gemini-2.5-flash",
-                systemInstruction: SYSTEM_PROMPT
-            });
-
-            const chat = model.startChat({
-                history: history,
-                generationConfig: {
-                    maxOutputTokens: 1000,
-                },
-            });
-
-            // Test the API key by attempting to send a simple message first
-            try {
-                const testResponse = await chat.sendMessage("Test connection");
-                // If test passes, proceed with the actual request
-            } catch (connectionError: any) {
-                console.error('Gemini API connection test failed:', connectionError);
-                if (connectionError.message && (connectionError.message.includes('API key') || connectionError.message.includes('403') || connectionError.message.includes('401'))) {
-                    return NextResponse.json(
-                        { error: 'AI service configuration error. Please check your API key.' },
-                        { status: 500 }
-                    );
+        // Construct payload for Google API
+        const payload = {
+            contents: [
+                {
+                    parts: [
+                        { text: SYSTEM_PROMPT + "\n\nUser Question: " + prompt }
+                    ]
                 }
-                throw connectionError; // Re-throw if it's a different error
+            ],
+            generationConfig: {
+                maxOutputTokens: 1000,
+                temperature: 0.7
             }
+        };
 
-            const result = await chat.sendMessageStream(prompt);
+        // USING WORKING MODEL: gemini-flash-lite-latest
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${apiKey}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+        });
 
-            // Create a streaming response
-            const stream = new ReadableStream({
-                async start(controller) {
-                    const encoder = new TextEncoder();
-                    try {
-                        for await (const chunk of result.stream) {
-                            const chunkText = chunk.text();
-                            if (chunkText) {
-                                controller.enqueue(encoder.encode(chunkText));
-                            }
-                        }
-                    } catch (err) {
-                        console.error('Streaming error:', err);
-                        controller.error(err);
-                    } finally {
-                        controller.close();
-                    }
-                },
-            });
+        if (!response.ok) {
+            const errorText = await response.text();
+            console.error("Google API Error:", errorText);
 
-            return new Response(stream, {
-                headers: {
-                    'Content-Type': 'text/plain; charset=utf-8',
-                    'Transfer-Encoding': 'chunked',
-                },
-            });
-        } catch (modelError: any) {
-            console.error('Gemini API Error:', modelError);
-
-            // Handle specific API errors
-            if (modelError.message && modelError.message.includes('API key')) {
+            // Handle 429 specifically
+            if (response.status === 429) {
                 return NextResponse.json(
-                    { error: 'AI service configuration error. Please check your API key.' },
-                    { status: 500 }
+                    { error: "I'm receiving too many requests right now. Please try again in 30 seconds." },
+                    { status: 429 }
                 );
             }
 
             return NextResponse.json(
-                { error: `AI service error: ${modelError.message || 'Unknown error'}` },
-                { status: 500 }
+                { error: `AI Service Error ${response.status}: ${errorText}` },
+                { status: response.status }
             );
         }
+
+        const data = await response.json();
+        const content = data.candidates?.[0]?.content?.parts?.[0]?.text || "I couldn't generate a response.";
+
+        return NextResponse.json({ content });
 
     } catch (error: any) {
         console.error("Chat API Error:", error);
         return NextResponse.json(
-            { error: `Internal server error: ${error.message || 'Unknown error'}` },
+            { error: `Internal server error: ${error.message}` },
             { status: 500 }
         );
     }
