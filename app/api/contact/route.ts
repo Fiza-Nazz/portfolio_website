@@ -41,23 +41,37 @@ export async function POST(request: Request) {
             <div style="background-color: #f5f5f5; padding: 15px; border-left: 4px solid #000; margin-top: 10px;">
               ${String(message).replace(/\n/g, '<br/>')}
             </div>
-            <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
-            <p style="font-size: 12px; color: #888;">This email was sent from your portfolio contact form.</p>
           </div>
         `,
             }),
         });
 
-        const result = await response.json();
+        const result = await response.json().catch(() => ({ message: 'Failed to parse response' }));
 
         if (!response.ok) {
-            console.error('Resend API Error:', result);
-            return NextResponse.json({ error: result.message || 'Failed to send email' }, { status: response.status });
+            console.error('Resend API Error:', {
+                status: response.status,
+                statusText: response.statusText,
+                result
+            });
+
+            // If it's a 403, it's likely a Resend restriction
+            if (response.status === 403) {
+                return NextResponse.json({
+                    error: 'Resend API returned 403. This usually means the sender email is unverified or the API key lacks permissions.',
+                    details: result
+                }, { status: 403 });
+            }
+
+            return NextResponse.json({
+                error: result.message || 'Failed to send email',
+                status: response.status
+            }, { status: response.status });
         }
 
-        return NextResponse.json({ success: true, data: result });
+        return NextResponse.json({ success: true, id: result.id });
     } catch (error: any) {
-        console.error('API Error:', error);
+        console.error('Contact API Internal Error:', error);
         return NextResponse.json(
             { error: error.message || 'Internal Server Error' },
             { status: 500 }
