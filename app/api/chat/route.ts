@@ -1,8 +1,23 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 
-// Initialize Gemini
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+// Initialize Gemini with proper error handling
+const initializeGemini = () => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+        console.error('GEMINI_API_KEY is missing from environment variables');
+        return null;
+    }
+
+    try {
+        return new GoogleGenerativeAI(apiKey);
+    } catch (error) {
+        console.error('Failed to initialize Google Generative AI:', error);
+        return null;
+    }
+};
+
+const genAI = initializeGemini();
 
 const SYSTEM_PROMPT = `
 You are the AI Portfolio Assistant for Fiza Nazz. Your goal is to provide accurate, professional, and helpful information about Fiza.
@@ -38,7 +53,7 @@ You are the AI Portfolio Assistant for Fiza Nazz. Your goal is to provide accura
 7. **Portfolio** (This site): https://fiza-portfolio-six.vercel.app/
 
 ### GUIDELINES:
-- **Identity**: Identify yourself as "Fiza's AI Assistant". 
+- **Identity**: Identify yourself as "Fiza's AI Assistant".
 - **Creator**: Answer "Fiza Nazz" if asked who made you.
 - **Tone**: Professional, friendly, concise.
 - **No Hallucinations**: Do not make up facts.
@@ -48,11 +63,40 @@ You are the AI Portfolio Assistant for Fiza Nazz. Your goal is to provide accura
 
 export async function POST(req: Request) {
     try {
+        // Validate API key availability
+        if (!genAI) {
+            return NextResponse.json(
+                { error: 'AI service is not properly configured. Please check your API key.' },
+                { status: 500 }
+            );
+        }
+
         const { messages } = await req.json();
+
+        // Validate input
+        if (!messages || !Array.isArray(messages) || messages.length === 0) {
+            return NextResponse.json(
+                { error: 'Invalid messages format' },
+                { status: 400 }
+            );
+        }
 
         // Get the latest user message
         const lastMessage = messages[messages.length - 1];
+        if (!lastMessage || lastMessage.role !== 'user') {
+            return NextResponse.json(
+                { error: 'Last message must be from user' },
+                { status: 400 }
+            );
+        }
+
         const prompt = lastMessage.content;
+        if (!prompt || typeof prompt !== 'string') {
+            return NextResponse.json(
+                { error: 'Invalid message content' },
+                { status: 400 }
+            );
+        }
 
         // Convert previous messages to history (excluding the last one which is the prompt)
         let history = messages.slice(0, -1).map((m: any) => ({
@@ -66,48 +110,84 @@ export async function POST(req: Request) {
             history = history.slice(1);
         }
 
-        const model = genAI.getGenerativeModel({
-            model: "gemini-1.5-flash",
-            systemInstruction: SYSTEM_PROMPT
-        });
+        try {
+            const model = genAI.getGenerativeModel({
+                model: "gemini-2.5-flash",
+                systemInstruction: SYSTEM_PROMPT
+            });
 
-        const chat = model.startChat({
-            history: history,
-            generationConfig: {
-                maxOutputTokens: 1000,
-            },
-        });
+            const chat = model.startChat({
+                history: history,
+                generationConfig: {
+                    maxOutputTokens: 1000,
+                },
+            });
 
-        const result = await chat.sendMessageStream(prompt);
-
-        // Create a streaming response
-        const stream = new ReadableStream({
-            async start(controller) {
-                const encoder = new TextEncoder();
-                try {
-                    for await (const chunk of result.stream) {
-                        const chunkText = chunk.text();
-                        if (chunkText) {
-                            controller.enqueue(encoder.encode(chunkText));
-                        }
-                    }
-                } catch (err) {
-                    controller.error(err);
-                } finally {
-                    controller.close();
+            // Test the API key by attempting to send a simple message first
+            try {
+                const testResponse = await chat.sendMessage("Test connection");
+                // If test passes, proceed with the actual request
+            } catch (connectionError: any) {
+                console.error('Gemini API connection test failed:', connectionError);
+                if (connectionError.message && (connectionError.message.includes('API key') || connectionError.message.includes('403') || connectionError.message.includes('401'))) {
+                    return NextResponse.json(
+                        { error: 'AI service configuration error. Please check your API key.' },
+                        { status: 500 }
+                    );
                 }
-            },
-        });
+                throw connectionError; // Re-throw if it's a different error
+            }
 
-        return new Response(stream, {
-            headers: {
-                'Content-Type': 'text/plain; charset=utf-8',
-                'Transfer-Encoding': 'chunked',
-            },
-        });
+            const result = await chat.sendMessageStream(prompt);
+
+            // Create a streaming response
+            const stream = new ReadableStream({
+                async start(controller) {
+                    const encoder = new TextEncoder();
+                    try {
+                        for await (const chunk of result.stream) {
+                            const chunkText = chunk.text();
+                            if (chunkText) {
+                                controller.enqueue(encoder.encode(chunkText));
+                            }
+                        }
+                    } catch (err) {
+                        console.error('Streaming error:', err);
+                        controller.error(err);
+                    } finally {
+                        controller.close();
+                    }
+                },
+            });
+
+            return new Response(stream, {
+                headers: {
+                    'Content-Type': 'text/plain; charset=utf-8',
+                    'Transfer-Encoding': 'chunked',
+                },
+            });
+        } catch (modelError: any) {
+            console.error('Gemini API Error:', modelError);
+
+            // Handle specific API errors
+            if (modelError.message && modelError.message.includes('API key')) {
+                return NextResponse.json(
+                    { error: 'AI service configuration error. Please check your API key.' },
+                    { status: 500 }
+                );
+            }
+
+            return NextResponse.json(
+                { error: `AI service error: ${modelError.message || 'Unknown error'}` },
+                { status: 500 }
+            );
+        }
 
     } catch (error: any) {
-        console.error("Chat Error:", error);
-        return NextResponse.json({ error: error.message || "Internal Server Error" }, { status: 500 });
+        console.error("Chat API Error:", error);
+        return NextResponse.json(
+            { error: `Internal server error: ${error.message || 'Unknown error'}` },
+            { status: 500 }
+        );
     }
 }

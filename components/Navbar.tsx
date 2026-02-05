@@ -21,7 +21,6 @@ const navLinks = [
     { name: 'Skills', id: 'skills' },
     { name: 'Projects', id: 'projects' },
     { name: 'Experience', id: 'experience' },
-    { name: 'Blog', id: 'blog' },
     { name: 'Contact', id: 'contact' },
 ];
 
